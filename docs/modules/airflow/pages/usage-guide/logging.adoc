@@ -59,7 +59,7 @@ The agent only collects files one level below `/stackable/log`, so a sibling dir
 A path outside `/stackable/log` also leaves the size-capped log volume.
 
 The `containerdebug` process can be configured or turned off per role and role group, as described in xref:concepts:observability/containerdebug.adoc#configuration[].
-Pods started by the Kubernetes executor do not run `containerdebug`, so `kubernetesExecutors` has no such setting.
+Kubernetes executor pods do not run `containerdebug`, so `kubernetesExecutors` has no such setting.
 
 Further information on how to configure logging, can be found in xref:concepts:logging.adoc[].
 
