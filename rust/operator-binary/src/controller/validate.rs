@@ -360,7 +360,7 @@ fn validate_role_groups(
 #[allow(clippy::too_many_arguments)]
 fn validate_role_group(
     role: &AirflowRoleType,
-    airflow_role: &AirflowRole,
+    role_name: &RoleName,
     role_group_name: &RoleGroupName,
     rolegroup: &RoleGroup<AirflowConfigFragment, GenericCommonConfig, AirflowConfigOverrides>,
     default_config: &AirflowConfigFragment,
@@ -383,7 +383,7 @@ fn validate_role_group(
     let merged_config = validated.config.config;
     let containerdebug = merged_config.containerdebug.validate().with_context(|_| {
         InvalidContainerdebugConfigSnafu {
-            role: (**airflow_role).clone(),
+            role: role_name.clone(),
             role_group: role_group_name.clone(),
         }
     })?;
