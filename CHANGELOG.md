@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Add the `config.containerdebug` field to roles and role groups ([#899]).
+
 ### Fixed
 
 - Set `AIRFLOW__API__EXPOSE_CONFIG` instead of the deprecated
@@ -21,6 +25,7 @@
   Airflow 3 reads the OPA settings from the `AIRFLOW__CORE__AUTH_OPA_*` environment variables,
   which the operator sets from `spec.clusterConfig.authorization.opa` ([#901]).
 
+[#899]: https://github.com/stackabletech/airflow-operator/pull/899
 [#901]: https://github.com/stackabletech/airflow-operator/pull/901
 
 ## [26.11.0] - 2026-11-20
