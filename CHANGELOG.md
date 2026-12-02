@@ -13,6 +13,12 @@
   only still honours the old name through a deprecation shim, which logs a warning on every config
   read.
   See [Airflow's deprecated options table](https://github.com/apache/airflow/blob/3.3.2/shared/configuration/src/airflow_shared/configuration/parser.py#L261) for the move ([#901]).
+- The Airflow container now exits with Airflow's exit status instead of always `0` ([#905]).
+- An `AirflowCluster` with a non-ASCII `spec.image.productVersion` or custom image tag no longer
+  crashes the operator. Resolving the product image panicked when it truncated the version label
+  at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
+  stopped the reconciliation of every Airflow cluster until the object was deleted. The object
+  is now rejected with a reconciliation error ([#905]).
 
 ### Removed
 
@@ -24,9 +30,12 @@
   left-over `AUTH_OPA_REQUEST_URL` renders as unquoted Python and the webserver fails to start.
   Airflow 3 reads the OPA settings from the `AIRFLOW__CORE__AUTH_OPA_*` environment variables,
   which the operator sets from `spec.clusterConfig.authorization.opa` ([#901]).
+- Remove the migration of random Secrets that SDP 26.3 and earlier created as immutable. It was
+  only needed when upgrading from SDP 26.3 or earlier to 26.7 ([#905]).
 
 [#899]: https://github.com/stackabletech/airflow-operator/pull/899
 [#901]: https://github.com/stackabletech/airflow-operator/pull/901
+[#905]: https://github.com/stackabletech/airflow-operator/pull/905
 
 ## [26.11.0] - 2026-11-20
 
