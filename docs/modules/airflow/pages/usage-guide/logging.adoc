@@ -17,8 +17,6 @@ spec:
     vectorAggregatorConfigMapName: vector-aggregator-discovery
   webservers:
     config:
-      containerdebug:
-        enabled: false
       logging:
         enableVectorAgent: true
         containers:
@@ -58,8 +56,19 @@ Overriding `FILE_LOG_DIRECTORY` with `envOverrides` therefore changes how these 
 The agent only collects files one level below `/stackable/log`, so a sibling directory such as `/stackable/log/airflow` relabels the events instead of dropping them, while any deeper or shallower path stops the aggregation.
 A path outside `/stackable/log` also leaves the size-capped log volume.
 
-The `containerdebug` process can be configured or turned off per role and role group, as described in xref:concepts:observability/containerdebug.adoc#configuration[].
+The `containerdebug` process runs by default.
+It can be configured or turned off per role and role group, as described in xref:concepts:observability/containerdebug.adoc#configuration[].
 Kubernetes executor pods do not run `containerdebug`, so `kubernetesExecutors` has no such setting.
+The following turns it off for all webservers:
+
+[source,yaml]
+----
+spec:
+  webservers:
+    config:
+      containerdebug:
+        enabled: false
+----
 
 Further information on how to configure logging, can be found in xref:concepts:logging.adoc[].
 
