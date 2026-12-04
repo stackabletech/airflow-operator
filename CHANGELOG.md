@@ -19,9 +19,9 @@
   See [Airflow's deprecated options table](https://github.com/apache/airflow/blob/3.3.2/shared/configuration/src/airflow_shared/configuration/parser.py#L261) for the move ([#901]).
 - Fresh clusters created with `clusterOperation.reconciliationPaused` set to `true` no longer put
   the operator into an endless reconciliation loop ([#905]).
-- The Airflow container now reports the exit status of the Airflow process. Previously the
-  status was discarded and the container always exited `0`, so a crashed Airflow was reported to
-  Kubernetes as a clean exit ([#905]).
+- The Airflow and metrics container now reports the exit status of the running process.
+  Previously, the status was discarded and the container always exited `0`,
+  so a crashed Airflow was reported to Kubernetes as a clean exit ([#905]).
 - An `AirflowCluster` with a non-ASCII `spec.image.productVersion` or custom image tag no longer
   crashes the operator. Resolving the product image panicked when it truncated the version label
   at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
