@@ -10,7 +10,7 @@
 
 - Bump `stackable-operator` to 0.124.0 ([#905]).
 - All containers the operator creates now set `allowPrivilegeEscalation: false` and drop all
-capabilities, so product Pods meet the `restricted` Pod Security Standard ([#905]).
+  capabilities, so product Pods meet the `restricted` Pod Security Standard ([#905]).
 
 ### Fixed
 
