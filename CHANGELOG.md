@@ -8,7 +8,7 @@
 
 ### Changed
 
-- Bump `stackable-operator` to 0.123.0 ([#905]).
+- Bump `stackable-operator` to 0.124.0 ([#905]).
 
 ### Fixed
 
