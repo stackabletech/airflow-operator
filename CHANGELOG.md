@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The scheduler no longer prints the Airflow admin password to the container log ([#907]).
+  Backport of [#886].
+
+[#886]: https://github.com/stackabletech/airflow-operator/pull/886
+[#907]: https://github.com/stackabletech/airflow-operator/pull/907
+
 ## [26.7.0] - 2026-07-21
 
 ## [26.7.0-rc1] - 2026-07-16
