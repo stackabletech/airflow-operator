@@ -34,11 +34,7 @@ use stackable_operator::{
     },
     kube::{CustomResource, ResourceExt},
     memory::{BinaryMultiple, MemoryQuantity},
-    product_logging::{
-        self,
-        framework::{create_vector_shutdown_file_command, remove_vector_shutdown_file_command},
-        spec::Logging,
-    },
+    product_logging::{self, framework::manage_vector_shutdown_file_command, spec::Logging},
     role_utils::GenericRoleConfig,
     schemars::{self, JsonSchema},
     shared::time::Duration,
@@ -579,7 +575,7 @@ impl AirflowRole {
             format!("cp -RL {CONFIG_PATH}/{webserver_config} {AIRFLOW_HOME}/{webserver_config}"),
             // graceful shutdown part
             COMMON_BASH_TRAP_FUNCTIONS.to_string(),
-            remove_vector_shutdown_file_command(STACKABLE_LOG_DIR),
+            manage_vector_shutdown_file_command(STACKABLE_LOG_DIR),
         ];
 
         // `airflow db migrate` only runs on the scheduler, and only when database
@@ -643,10 +639,7 @@ impl AirflowRole {
         }
 
         // graceful shutdown part
-        command.extend(vec![
-            "wait_for_termination $!".to_string(),
-            create_vector_shutdown_file_command(STACKABLE_LOG_DIR),
-        ]);
+        command.push("wait_for_termination $!".to_string());
 
         command
     }
