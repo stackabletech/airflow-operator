@@ -5,6 +5,7 @@
 ### Added
 
 - Add the `config.containerdebug` field to roles and role groups ([#899]).
+- Vector now runs as native sidecar (as init container with restartPolicy: always) ([#908]).
 
 ### Changed
 
@@ -46,6 +47,7 @@
 [#899]: https://github.com/stackabletech/airflow-operator/pull/899
 [#901]: https://github.com/stackabletech/airflow-operator/pull/901
 [#905]: https://github.com/stackabletech/airflow-operator/pull/905
+[#908]: https://github.com/stackabletech/airflow-operator/pull/908
 
 ## [26.11.0] - 2026-11-20
 
