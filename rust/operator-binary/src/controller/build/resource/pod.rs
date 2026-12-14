@@ -131,11 +131,11 @@ pub(crate) fn add_git_sync_resources(
     Ok(())
 }
 
-// Bounds how long an unreachable aggregator can delay the end of the Pod (Vector default: 60 s).
-const VECTOR_GRACEFUL_SHUTDOWN_LIMIT_SECS: &str = "10";
-
-// Native-sidecar replacement for the script of `vector_container`:
-// https://github.com/stackabletech/operator-rs/blob/b0b8ca31a79da03b3fa20507b709390d2647efe4/crates/stackable-operator/src/v2/product_logging/framework.rs#L196-L205
+/// It's very similar to what [`stackable_operator::v2::product_logging::framework::vector_container`]
+/// does, but does not wait for a shutdown trigger file. Instead, TODO describe what it does
+///
+/// FIXME: All of this belongs into operator-rs, but we were force to take a shortcut :/
+/// See https://github.com/stackabletech/issues/issues/860 for details.
 const VECTOR_SIDECAR_SCRIPT: &str = "\
 mkdir --parents /stackable/log/_vector-state
 /stackable/bin/vector-with-env-var-interpolation & vector_pid=$!
@@ -160,26 +160,17 @@ kill $vector_pid
 # Vector dies with this script: wait until it has sent everything, also after SIGTERM ends `wait`.
 while kill -0 \"$vector_pid\" 2>/dev/null; do wait \"$vector_pid\" || true; done";
 
-/// Makes the container from `vector_container` a native sidecar, which the kubelet stops after the
-/// main container exited, also if it never wrote the shutdown file (e.g. after an OOM kill).
-pub(crate) fn into_native_sidecar(mut vector: K8sContainer) -> K8sContainer {
-    vector.restart_policy = Some("Always".to_owned());
-    vector.args = Some(vec![VECTOR_SIDECAR_SCRIPT.to_owned()]);
-    vector.env.get_or_insert_with(Vec::new).push(EnvVar {
-        name: "VECTOR_GRACEFUL_SHUTDOWN_LIMIT_SECS".to_owned(),
-        value: Some(VECTOR_GRACEFUL_SHUTDOWN_LIMIT_SECS.to_owned()),
-        ..EnvVar::default()
-    });
-    vector
-}
-
 /// Builds the Vector log-collection sidecar container from the up-front-validated logging config.
-pub(crate) fn build_logging_container(
+///
+/// FIXME: All of this belongs into [`stackable_operator::v2::product_logging::framework::vector_container`],
+/// but we were force to take a shortcut :/
+/// See https://github.com/stackabletech/issues/issues/860 for details.
+pub(crate) fn build_native_logging_container(
     resolved_product_image: &ResolvedProductImage,
     vector_log_config: &VectorContainerLogConfig,
     resource_names: &ResourceNames,
 ) -> K8sContainer {
-    vector_container(
+    let mut vector_container = vector_container(
         Container::Vector.name(),
         resolved_product_image,
         vector_log_config,
@@ -187,5 +178,21 @@ pub(crate) fn build_logging_container(
         &CONFIG_VOLUME_NAME,
         &LOG_VOLUME_NAME,
         EnvVarSet::new(),
-    )
+    );
+
+    // Makes the container from `vector_container` a native sidecar, which the kubelet stops after
+    // the main container exited, also if it never wrote the shutdown file (e.g. after an OOM kill).
+    vector_container.restart_policy = Some("Always".to_owned());
+
+    // TODO: Some docs why we set this
+    vector_container.env.get_or_insert_default().push(EnvVar {
+        name: "VECTOR_GRACEFUL_SHUTDOWN_LIMIT_SECS".to_owned(),
+        value: Some(10.to_string()),
+        ..EnvVar::default()
+    });
+
+    // We need a special command, as the stopping mechanism is completely different
+    vector_container.args = Some(vec![VECTOR_SIDECAR_SCRIPT.to_owned()]);
+
+    vector_container
 }

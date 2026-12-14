@@ -42,7 +42,7 @@ use crate::{
             resource::{
                 pod::{
                     GitSyncSidecarsAddition, add_authentication_volumes_and_volume_mounts,
-                    add_git_sync_resources, build_logging_container,
+                    add_git_sync_resources, build_native_logging_container,
                 },
                 service::stateful_set_service_name,
             },
@@ -336,7 +336,7 @@ pub fn build_server_rolegroup_statefulset(
         .context(AddVolumeSnafu)?;
 
     if let Some(vector_log_config) = &logging.vector_container {
-        pb.add_container(build_logging_container(
+        pb.add_container(build_native_logging_container(
             resolved_product_image,
             vector_log_config,
             &resource_names,
