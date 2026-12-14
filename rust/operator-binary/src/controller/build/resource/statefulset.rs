@@ -21,7 +21,7 @@ use stackable_operator::{
     utils::COMMON_BASH_TRAP_FUNCTIONS,
     v2::{
         builder::pod::{
-            container::new_container_builder,
+            container::{EnvVarSet, new_container_builder},
             volume::{ListenerReference, listener_operator_volume_source_builder_build_pvc},
         },
         product_logging::framework::STACKABLE_LOG_DIR,
@@ -42,7 +42,7 @@ use crate::{
             resource::{
                 pod::{
                     GitSyncSidecarsAddition, add_authentication_volumes_and_volume_mounts,
-                    add_git_sync_resources, build_native_logging_container,
+                    add_git_sync_resources, build_logging_container,
                 },
                 service::stateful_set_service_name,
             },
@@ -336,10 +336,11 @@ pub fn build_server_rolegroup_statefulset(
         .context(AddVolumeSnafu)?;
 
     if let Some(vector_log_config) = &logging.vector_container {
-        pb.add_container(build_native_logging_container(
+        pb.add_container(build_logging_container(
             resolved_product_image,
             vector_log_config,
             &resource_names,
+            EnvVarSet::new(),
         ));
     }
     let mut pod_template = pb.build_template();

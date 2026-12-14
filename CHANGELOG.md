@@ -5,7 +5,7 @@
 ### Added
 
 - Add the `config.containerdebug` field to roles and role groups ([#899]).
-- Vector now runs as native sidecar (as init container with restartPolicy: always) ([#908]).
+- Vector now runs as a native sidecar (an init container with `restartPolicy: Always`) in the Kubernetes executor Pods ([#908]).
 
 ### Changed
 

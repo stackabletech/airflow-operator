@@ -2,16 +2,19 @@
 //! and the Kubernetes-executor pod template): authentication volumes, git-sync resources and the
 //! Vector log-collection sidecar.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, str::FromStr};
 
+use indoc::formatdoc;
 use snafu::{ResultExt, Snafu};
 use stackable_operator::{
     builder::pod::{PodBuilder, container::ContainerBuilder},
     commons::product_image_selection::ResolvedProductImage,
+    constant,
     crd::{authentication::ldap, git_sync},
-    k8s_openapi::api::core::v1::{Container as K8sContainer, EnvVar},
+    k8s_openapi::api::core::v1::Container as K8sContainer,
+    utils::COMMON_BASH_TRAP_FUNCTIONS,
     v2::{
-        builder::pod::container::EnvVarSet,
+        builder::pod::container::{EnvVarName, EnvVarSet},
         product_logging::framework::{VectorContainerLogConfig, vector_container},
         role_group_utils::ResourceNames,
     },
@@ -131,68 +134,63 @@ pub(crate) fn add_git_sync_resources(
     Ok(())
 }
 
-/// It's very similar to what [`stackable_operator::v2::product_logging::framework::vector_container`]
-/// does, but does not wait for a shutdown trigger file. Instead, TODO describe what it does
-///
-/// FIXME: All of this belongs into operator-rs, but we were force to take a shortcut :/
-/// See https://github.com/stackabletech/issues/issues/860 for details.
-const VECTOR_SIDECAR_SCRIPT: &str = "\
-mkdir --parents /stackable/log/_vector-state
-/stackable/bin/vector-with-env-var-interpolation & vector_pid=$!
-# Without a trap, bash as PID 1 ignores SIGTERM.
-stop_requested=false
-trap 'stop_requested=true' TERM
-mkdir -p /stackable/log/_vector
-set +x
-while [ ! -f /stackable/log/_vector/shutdown ] && [ \"$stop_requested\" = false ]; do
-    # Exit so that the kubelet restarts the container and Vector resumes from its saved state.
-    if ! kill -0 \"$vector_pid\" 2>/dev/null; then
-        echo \"Vector exited unexpectedly\"
-        exit 1
-    fi
-    # Bash runs the trap only between commands, but at once during `wait`.
-    inotifywait -qq --event create --timeout 1 /stackable/log/_vector & wait $! || true
-done
-set -x
-echo \"Stopping Vector (SIGTERM received: $stop_requested)\"
-sleep 1
-kill $vector_pid
-# Vector dies with this script: wait until it has sent everything, also after SIGTERM ends `wait`.
-while kill -0 \"$vector_pid\" 2>/dev/null; do wait \"$vector_pid\" || true; done";
+// Bounds how long an unreachable aggregator can delay the end of the Pod (Vector default: 60s).
+constant!(VECTOR_GRACEFUL_SHUTDOWN_LIMIT_SECS: EnvVarName = "VECTOR_GRACEFUL_SHUTDOWN_LIMIT_SECS");
 
 /// Builds the Vector log-collection sidecar container from the up-front-validated logging config.
 ///
-/// FIXME: All of this belongs into [`stackable_operator::v2::product_logging::framework::vector_container`],
-/// but we were force to take a shortcut :/
-/// See https://github.com/stackabletech/issues/issues/860 for details.
-pub(crate) fn build_native_logging_container(
+/// Vector stops once the main container creates the shutdown file, see
+/// [`manage_vector_shutdown_file_command`](stackable_operator::product_logging::framework::manage_vector_shutdown_file_command).
+pub(crate) fn build_logging_container(
     resolved_product_image: &ResolvedProductImage,
     vector_log_config: &VectorContainerLogConfig,
     resource_names: &ResourceNames,
+    extra_env_vars: EnvVarSet,
 ) -> K8sContainer {
-    let mut vector_container = vector_container(
+    vector_container(
         Container::Vector.name(),
         resolved_product_image,
         vector_log_config,
         resource_names,
         &CONFIG_VOLUME_NAME,
         &LOG_VOLUME_NAME,
-        EnvVarSet::new(),
+        extra_env_vars,
+    )
+}
+
+/// Builds the Vector log-collection container as a native sidecar, i.e. an init container with
+/// `restartPolicy: Always`, which must be added with [`PodBuilder::add_init_container`].
+///
+/// Unlike [`build_logging_container`], Vector ignores the shutdown file. The kubelet sends SIGTERM
+/// to native sidecars after all regular containers have exited, also if they never created the
+/// shutdown file (e.g. after an OOM kill). The SIGTERM is forwarded to Vector, which then sends
+/// the remaining logs. If Vector crashes, the container exits and the kubelet restarts it.
+///
+/// FIXME: All of this belongs into [`vector_container`], but we were forced to take a shortcut :/
+/// See https://github.com/stackabletech/issues/issues/860 for details.
+pub(crate) fn build_native_logging_container(
+    resolved_product_image: &ResolvedProductImage,
+    vector_log_config: &VectorContainerLogConfig,
+    resource_names: &ResourceNames,
+) -> K8sContainer {
+    let mut vector_container = build_logging_container(
+        resolved_product_image,
+        vector_log_config,
+        resource_names,
+        // TODO: Document why we set this env var
+        EnvVarSet::new().with_value(&VECTOR_GRACEFUL_SHUTDOWN_LIMIT_SECS, "10"),
     );
 
-    // Makes the container from `vector_container` a native sidecar, which the kubelet stops after
-    // the main container exited, also if it never wrote the shutdown file (e.g. after an OOM kill).
     vector_container.restart_policy = Some("Always".to_owned());
 
-    // TODO: Some docs why we set this
-    vector_container.env.get_or_insert_default().push(EnvVar {
-        name: "VECTOR_GRACEFUL_SHUTDOWN_LIMIT_SECS".to_owned(),
-        value: Some(10.to_string()),
-        ..EnvVar::default()
-    });
-
-    // We need a special command, as the stopping mechanism is completely different
-    vector_container.args = Some(vec![VECTOR_SIDECAR_SCRIPT.to_owned()]);
+    // `DATA_DIR` is set by `vector_container`.
+    vector_container.args = Some(vec![formatdoc! {"
+        {COMMON_BASH_TRAP_FUNCTIONS}
+        mkdir --parents \"$DATA_DIR\"
+        prepare_signal_handlers
+        /stackable/bin/vector-with-env-var-interpolation &
+        wait_for_termination $!"
+    }]);
 
     vector_container
 }
