@@ -5,10 +5,12 @@
 ### Added
 
 - Add the `config.containerdebug` field to roles and role groups ([#899]).
-- Vector now runs as native sidecar (as init container with restartPolicy: always) ([#908]).
 
 ### Changed
 
+- BREAKING: Vector runs as a native sidecar in KubernetesExecutor task Pods. `podOverrides` on
+  `kubernetesExecutors` that change the `vector` container must move to `initContainers`
+  ([#908]).
 - Bump `stackable-operator` to 0.124.0 ([#905]).
 - All containers the operator creates now set `allowPrivilegeEscalation: false` and drop all
   capabilities, so product Pods meet the `restricted` Pod Security Standard ([#905]).
