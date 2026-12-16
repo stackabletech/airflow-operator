@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [26.7.1] - 2026-12-16
+
 ### Fixed
 
 - The scheduler no longer prints the Airflow admin password to the container log ([#907]).
