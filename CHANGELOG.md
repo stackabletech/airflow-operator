@@ -2,6 +2,51 @@
 
 ## [Unreleased]
 
+### Added
+
+- Add the `config.containerdebug` field to roles and role groups ([#899]).
+
+### Changed
+
+- Bump `stackable-operator` to 0.124.0 ([#905]).
+- All containers the operator creates now set `allowPrivilegeEscalation: false` and drop all
+  capabilities, so product Pods meet the `restricted` Pod Security Standard ([#905]).
+
+### Fixed
+
+- Set `AIRFLOW__API__EXPOSE_CONFIG` instead of the deprecated
+  `AIRFLOW__WEBSERVER__EXPOSE_CONFIG`. Airflow moved the option to the `[api]` section in 3.0.1 and
+  only still honours the old name through a deprecation shim, which logs a warning on every config
+  read.
+  See [Airflow's deprecated options table](https://github.com/apache/airflow/blob/3.3.2/shared/configuration/src/airflow_shared/configuration/parser.py#L261) for the move ([#901]).
+- Fresh clusters created with `clusterOperation.reconciliationPaused` set to `true` no longer put
+  the operator into an endless reconciliation loop ([#905]).
+- The Airflow and metrics containers now report the exit status of the running process.
+  Previously, the status was discarded and the container always exited `0`,
+  so a crashed Airflow was reported to Kubernetes as a clean exit ([#905]).
+- An `AirflowCluster` with a non-ASCII `spec.image.productVersion` or custom image tag no longer
+  crashes the operator. Resolving the product image panicked when it truncated the version label
+  at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
+  stopped the reconciliation of every Airflow cluster until the object was deleted. The object
+  is now rejected with a reconciliation error ([#905]).
+
+### Removed
+
+- BREAKING: Remove the Airflow 2.x specific code paths.
+  The OPA settings were the only ones that Airflow 2 read from `webserver_config.py`, so
+  `AUTH_OPA_REQUEST_URL`, `AUTH_OPA_CACHE_TTL_IN_SEC`, `AUTH_OPA_CACHE_MAXSIZE` and
+  `AUTH_OPA_REQUEST_TIMEOUT` are no longer known `configOverrides` keys for
+  `webserver_config.py`. Delete such entries. Unknown keys are written out verbatim, so a
+  left-over `AUTH_OPA_REQUEST_URL` renders as unquoted Python and the webserver fails to start.
+  Airflow 3 reads the OPA settings from the `AIRFLOW__CORE__AUTH_OPA_*` environment variables,
+  which the operator sets from `spec.clusterConfig.authorization.opa` ([#901]).
+- Remove the migration of random Secrets that SDP 26.3 and earlier created as immutable. It was
+  only needed when upgrading from SDP 26.3 or earlier to 26.7 ([#905]).
+
+[#899]: https://github.com/stackabletech/airflow-operator/pull/899
+[#901]: https://github.com/stackabletech/airflow-operator/pull/901
+[#905]: https://github.com/stackabletech/airflow-operator/pull/905
+
 ## [26.7.1] - 2026-12-16
 
 ### Fixed
@@ -9,8 +54,125 @@
 - The scheduler no longer prints the Airflow admin password to the container log ([#907]).
   Backport of [#886].
 
-[#886]: https://github.com/stackabletech/airflow-operator/pull/886
 [#907]: https://github.com/stackabletech/airflow-operator/pull/907
+
+## [26.11.0] - 2026-11-20
+
+## [26.11.0-rc1] - 2026-11-19
+
+### Added
+
+- Support for emitting [OpenLineage](https://openlineage.io/) lineage events via `spec.clusterConfig.lineage` ([#822]).
+- Support floating tags for product images via the new `spec.image.stackableVersionPolicy` field
+  ([#862]).
+- Support for configuring which reverse proxies the webserver trusts `X-Forwarded-*` headers from,
+  via `spec.webservers.roleConfig.trustedProxies` ([#835]).
+- Added airflow `3.3.2` ([#865], [#884]).
+- Add `/ready` endpoint to the operator Deployment, which reports the CRD installation status ([#868]).
+- Webservers now have a default affinity to the OPA Pods when OPA authorization is configured ([#872]).
+- The logs of the `containerdebug` process are now collected by the Vector agent and forwarded to
+  the Vector aggregator ([#888], [#892]).
+
+### Changed
+
+- BREAKING: `spec.image.stackableVersion` must now be a full, valid semver version, e.g. `26.7.1`.
+  Abbreviated values such as `26.7` are no longer accepted ([#862]).
+- BREAKING: `spec.image.pullPolicy` now defaults to `IfNotPresent` for non-floating tags instead of
+  always defaulting to `Always` ([#862]).
+- Internal operator refactoring: introduce a build() step in the reconciler that
+  assembles all relevant Kubernetes resources before anything is applied ([#814]).
+- The RBAC ServiceAccount and RoleBinding are now built with the operator-rs `v2::rbac`
+  functions and carry the full set of recommended labels ([#821]).
+- Bump stackable-operator to 0.118.0 ([#827], [#838], [#862]).
+- The reconciler now applies resources and derives the cluster status in discrete
+  apply and update_status steps ([#828]).
+- The level configured for the `airflow.task` logger now sets the level of the `task` handler,
+  which is what the Airflow UI displays, instead of the level of the logger itself. It still
+  defaults to `INFO`, matching Airflow's own default. A level above `INFO` is applied to the
+  handler alone and quietens the UI without raising the logger, so the console and file handlers
+  keep receiving records that the UI no longer shows. A level below `INFO` has to be applied to
+  the logger as well, because a logger discards records before any handler can filter them, so in
+  that direction the UI and the other destinations open up together and cannot be set apart
+  ([#829]).
+- Remove the `app.kubernetes.io/component` and `app.kubernetes.io/role-group` labels from the
+  resources they don't apply to ([#838], [#887]).
+- All product containers now run with `securityContext.runAsNonRoot` set to `true` to improve security ([#840]).
+- `envOverrides` names are now validated by the shared `EnvVarName` type rather than by
+  operator-specific validation code ([#838]).
+- Environment variable overrides (`envOverrides`) are now applied after all environment variables
+  set by the operator. In particular, `FILE_LOG_DIRECTORY` can now be overridden, whereas previously
+  the operator's value always took precedence ([#838]).
+- Make operations infallible where appropriate ([#852], [#860]).
+- Deprecated airflow `3.2.2` ([#865]).
+- Internal operator refactoring: the validated cluster carries each role's configuration in its own
+  typed fields instead of maps keyed by role, and only the webserver carries a listener class, a
+  group listener and trusted proxies, so those are no longer optional fields that four of the five
+  roles leave unset ([#867]).
+- Bump stackable-operator to 0.121.0 ([#868], [#879]).
+- Docs: remove Spark submit/monitor classes and refer to demo usage instead ([#870]).
+- test: Bump vector-aggregator to 0.58.0 ([#876]).
+- test: Update OPA to 1.20.2 in integration tests ([#880]).
+- Support Vector 0.58.0 ([#876], [#878], [#881]).
+- Replace the unmaintained `serde_yaml` with `yaml_serde` ([#879]).
+- All pods now set `securityContext.seccompProfile.type` to `RuntimeDefault` ([#879]).
+- The operator Deployment runs with a restricted security context and a read-only root filesystem, so it can be deployed into namespaces that enforce the `restricted` Pod Security Standard ([#885]).
+- The `containerdebug` log file is rotated hourly and at most two files are kept, set via the
+  environment variables `FILE_LOG_ROTATION_PERIOD` and `FILE_LOG_MAX_FILES`. Rotation is opt-in in
+  containerdebug, so without them the file would grow unbounded ([#888]).
+
+### Fixed
+
+- Fix a longstanding problem of including empty `categories`, `shortNames` and `additionalPrinterColumns` in the CRDs,
+  which could cause problems with GitOps tools (e.g. ArgoCD) reporting a diff in the custom resources.
+  See [our internal issue](https://github.com/stackabletech/hdfs-operator/issues/626) and [the fix](https://github.com/kube-rs/kube/pull/2042) for details ([#840]).
+- Task logs are served from `BASE_LOG_FOLDER` instead of the `task` handler's `base_log_folder` at the Vector agent log directory ([#834]).
+- Avoid Python import race conditions by pre-cloning the git repo not only for Celery-based stacklets, but also for Kubernetes executor-based setups ([#844]).
+- The Airflow 3.x scheduler container now supervises the scheduler instead of the dag-processor. Before, a dead scheduler left the Pod `Running` and `Ready` with nothing scheduling DAGs ([#847]).
+- The operator now watches all resources that it creates and early-exits the reconcile action when the
+  cluster is marked for deletion ([#849]).
+- The scheduler no longer prints the Airflow admin password to the container log ([#886]).
+- The `containerdebug` process writes its log file again. The operator set
+  `CONTAINERDEBUG_LOG_DIRECTORY`, which containerdebug stopped reading in its version 0.2.0 when it
+  moved to `stackable-telemetry`; the directory is now set via `FILE_LOG_DIRECTORY` ([#888]).
+
+### Removed
+
+- Removed airflow `3.1.6` ([#865]).
+- Removed airflow `2.9.3` ([#900]).
+
+[#814]: https://github.com/stackabletech/airflow-operator/pull/814
+[#821]: https://github.com/stackabletech/airflow-operator/pull/821
+[#822]: https://github.com/stackabletech/airflow-operator/pull/822
+[#827]: https://github.com/stackabletech/airflow-operator/pull/827
+[#828]: https://github.com/stackabletech/airflow-operator/pull/828
+[#829]: https://github.com/stackabletech/airflow-operator/pull/829
+[#834]: https://github.com/stackabletech/airflow-operator/pull/834
+[#835]: https://github.com/stackabletech/airflow-operator/pull/835
+[#838]: https://github.com/stackabletech/airflow-operator/pull/838
+[#840]: https://github.com/stackabletech/airflow-operator/pull/840
+[#844]: https://github.com/stackabletech/airflow-operator/pull/844
+[#847]: https://github.com/stackabletech/airflow-operator/pull/847
+[#849]: https://github.com/stackabletech/airflow-operator/pull/849
+[#852]: https://github.com/stackabletech/airflow-operator/pull/852
+[#860]: https://github.com/stackabletech/airflow-operator/pull/860
+[#862]: https://github.com/stackabletech/airflow-operator/pull/862
+[#865]: https://github.com/stackabletech/airflow-operator/pull/865
+[#867]: https://github.com/stackabletech/airflow-operator/pull/867
+[#868]: https://github.com/stackabletech/airflow-operator/pull/868
+[#870]: https://github.com/stackabletech/airflow-operator/pull/870
+[#872]: https://github.com/stackabletech/airflow-operator/pull/872
+[#876]: https://github.com/stackabletech/airflow-operator/pull/876
+[#878]: https://github.com/stackabletech/airflow-operator/pull/878
+[#879]: https://github.com/stackabletech/airflow-operator/pull/879
+[#880]: https://github.com/stackabletech/airflow-operator/pull/880
+[#881]: https://github.com/stackabletech/airflow-operator/pull/881
+[#884]: https://github.com/stackabletech/airflow-operator/pull/884
+[#885]: https://github.com/stackabletech/airflow-operator/pull/885
+[#886]: https://github.com/stackabletech/airflow-operator/pull/886
+[#887]: https://github.com/stackabletech/airflow-operator/pull/887
+[#888]: https://github.com/stackabletech/airflow-operator/pull/888
+[#892]: https://github.com/stackabletech/airflow-operator/pull/892
+[#900]: https://github.com/stackabletech/airflow-operator/pull/900
 
 ## [26.7.0] - 2026-07-21
 
