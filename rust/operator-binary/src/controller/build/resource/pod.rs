@@ -4,12 +4,14 @@
 
 use std::collections::BTreeSet;
 
+use indoc::formatdoc;
 use snafu::{ResultExt, Snafu};
 use stackable_operator::{
     builder::pod::{PodBuilder, container::ContainerBuilder},
     commons::product_image_selection::ResolvedProductImage,
     crd::{authentication::ldap, git_sync},
-    k8s_openapi::api::core::v1::Container as K8sContainer,
+    k8s_openapi::api::core::v1::{Container as K8sContainer, EnvVar},
+    utils::COMMON_BASH_TRAP_FUNCTIONS,
     v2::{
         builder::pod::container::EnvVarSet,
         product_logging::framework::{VectorContainerLogConfig, vector_container},
@@ -129,6 +131,31 @@ pub(crate) fn add_git_sync_resources(
         .context(AddVolumeMountSnafu)?;
 
     Ok(())
+}
+
+// Bounds how long an unreachable aggregator can delay the end of the Pod (Vector default: 60 s).
+const VECTOR_GRACEFUL_SHUTDOWN_LIMIT_SECS: &str = "10";
+
+/// Makes the container from `vector_container` a native sidecar, which the kubelet stops after the
+/// main container exited, also if it never wrote the shutdown file (e.g. after an OOM kill).
+pub(crate) fn into_native_sidecar(mut vector: K8sContainer) -> K8sContainer {
+    vector.restart_policy = Some("Always".to_owned());
+    // Stops only on the kubelet's SIGTERM, which `wait_for_termination` forwards to Vector. The
+    // shutdown file is ignored, because a native sidecar that exits while the main container runs
+    // is restarted. If Vector dies, the script exits and the kubelet restarts it.
+    vector.args = Some(vec![formatdoc! {"
+        {COMMON_BASH_TRAP_FUNCTIONS}
+        mkdir --parents \"$DATA_DIR\"
+        prepare_signal_handlers
+        /stackable/bin/vector-with-env-var-interpolation &
+        wait_for_termination $!"
+    }]);
+    vector.env.get_or_insert_with(Vec::new).push(EnvVar {
+        name: "VECTOR_GRACEFUL_SHUTDOWN_LIMIT_SECS".to_owned(),
+        value: Some(VECTOR_GRACEFUL_SHUTDOWN_LIMIT_SECS.to_owned()),
+        ..EnvVar::default()
+    });
+    vector
 }
 
 /// Builds the Vector log-collection sidecar container from the up-front-validated logging config.

@@ -31,7 +31,7 @@ use crate::{
             recommended_labels_for_role_group_resources,
             resource::pod::{
                 GitSyncSidecarsAddition, add_authentication_volumes_and_volume_mounts,
-                add_git_sync_resources, build_logging_container,
+                add_git_sync_resources, build_logging_container, into_native_sidecar,
             },
             volumes::{self, CONFIG_VOLUME_NAME, LOG_CONFIG_VOLUME_NAME, LOG_VOLUME_NAME},
         },
@@ -183,12 +183,12 @@ pub fn build_executor_template_config_map(
         .context(AddVolumeSnafu)?;
 
     if let Some(vector_log_config) = &executor_config.logging.vector_container {
-        pb.add_container(build_logging_container(
+        pb.add_init_container(into_native_sidecar(build_logging_container(
             resolved_product_image,
             vector_log_config,
             &cluster
                 .role_group_resource_names(&EXECUTOR_ROLE_NAME, &EXECUTOR_TEMPLATE_ROLE_GROUP_NAME),
-        ));
+        )));
     }
 
     let mut pod_template = pb.build_template();
