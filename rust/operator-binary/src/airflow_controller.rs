@@ -18,9 +18,10 @@ use strum::{EnumDiscriminants, IntoStaticStr};
 
 use crate::{
     controller::{
+        Applied, KubernetesResources,
         apply::{self, Applier, ensure_random_secrets},
         build,
-        update_status::{self, update_status},
+        update_status::{self, update_status, update_status_after_error},
     },
     crd::{AIRFLOW_OPERATOR_NAME, v1alpha2},
 };
@@ -87,39 +88,54 @@ pub async fn reconcile_airflow(
         return Ok(Action::await_change());
     }
 
-    let airflow = airflow
-        .0
-        .as_ref()
-        .map_err(error_boundary::InvalidObject::clone)
-        .context(InvalidAirflowClusterSnafu)?;
-
     let client = &ctx.client;
 
-    let dereferenced = crate::controller::dereference::dereference(client, airflow)
+    // The steps which can fail are run in a block, so that `?` leaves only the block and the
+    // status is still updated afterwards.
+    let result: Result<(&v1alpha2::AirflowCluster, KubernetesResources<Applied>)> = async {
+        let airflow = airflow
+            .0
+            .as_ref()
+            .map_err(error_boundary::InvalidObject::clone)
+            .context(InvalidAirflowClusterSnafu)?;
+
+        let dereferenced = crate::controller::dereference::dereference(client, airflow)
+            .await
+            .context(DereferenceSnafu)?;
+
+        let validated_cluster = crate::controller::validate::validate_cluster(
+            airflow,
+            &ctx.operator_environment.image_repository,
+            dereferenced,
+        )
+        .context(ValidateSnafu)?;
+
+        let resources = build::build(&validated_cluster).context(BuildResourcesSnafu)?;
+
+        ensure_random_secrets(client, &validated_cluster)
+            .await
+            .context(EnsureSecretsSnafu)?;
+        let applied = Applier::new(
+            client,
+            &validated_cluster,
+            ClusterResourceApplyStrategy::from(&airflow.spec.cluster_operation),
+            &airflow.spec.object_overrides,
+        )
+        .apply(resources)
         .await
-        .context(DereferenceSnafu)?;
+        .context(ApplyResourcesSnafu)?;
 
-    let validated_cluster = crate::controller::validate::validate_cluster(
-        airflow,
-        &ctx.operator_environment.image_repository,
-        dereferenced,
-    )
-    .context(ValidateSnafu)?;
+        Ok((airflow, applied))
+    }
+    .await;
 
-    let resources = build::build(&validated_cluster).context(BuildResourcesSnafu)?;
-
-    ensure_random_secrets(client, &validated_cluster)
-        .await
-        .context(EnsureSecretsSnafu)?;
-    let applied = Applier::new(
-        client,
-        &validated_cluster,
-        ClusterResourceApplyStrategy::from(&airflow.spec.cluster_operation),
-        &airflow.spec.object_overrides,
-    )
-    .apply(resources)
-    .await
-    .context(ApplyResourcesSnafu)?;
+    let (airflow, applied) = match result {
+        Ok(reconciled) => reconciled,
+        Err(error) => {
+            update_status_after_error(client, &airflow).await;
+            return Err(error);
+        }
+    };
 
     update_status(client, airflow, &applied)
         .await

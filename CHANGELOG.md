@@ -5,6 +5,12 @@
 ### Added
 
 - Add the `config.containerdebug` field to roles and role groups ([#899]).
+- Add `status.observedGeneration` to the status of the AirflowCluster. It is the
+  `metadata.generation` which was last reconciled successfully. If it is lower than the current
+  one, then the current spec is not applied ([#XXXX]).
+- Add `status.reconciledByOperatorVersion` to the status of the AirflowCluster. It is the version of
+  the operator which last reconciled the cluster successfully, so it shows whether the cluster
+  was reconciled after an operator upgrade ([#XXXX]).
 
 ### Changed
 
@@ -29,6 +35,10 @@
   at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
   stopped the reconciliation of every Airflow cluster until the object was deleted. The object
   is now rejected with a reconciliation error ([#905]).
+- Update the conditions of the AirflowCluster if the reconciliation failed. Before, they kept
+  showing the state of the last successful reconciliation, e.g. `Available=True` or
+  `ReconciliationPaused=True`. The error itself is not part of the status, it is only published
+  as an Event ([#XXXX]).
 
 ### Removed
 
@@ -46,6 +56,7 @@
 [#899]: https://github.com/stackabletech/airflow-operator/pull/899
 [#901]: https://github.com/stackabletech/airflow-operator/pull/901
 [#905]: https://github.com/stackabletech/airflow-operator/pull/905
+[#XXXX]: https://github.com/stackabletech/airflow-operator/pull/XXXX
 
 ## [26.11.0] - 2026-11-20
 
