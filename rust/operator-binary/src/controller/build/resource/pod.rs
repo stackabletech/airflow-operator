@@ -163,7 +163,9 @@ pub(crate) fn build_logging_container(
 /// TODO: Document why we set a VECTOR_GRACEFUL_SHUTDOWN_LIMIT of 10s.
 ///
 /// FIXME: All of this belongs into [`vector_container`], but we were forced to take a shortcut.
-/// See https://github.com/stackabletech/issues/issues/860 for details.
+/// See <https://github.com/stackabletech/issues/issues/860> for details.
+/// Replace with `stackable_operator::v2::product_logging::framework::vector_native_sidecar` once
+/// released (stackabletech/operator-rs#1317).
 pub(crate) fn build_native_logging_container(
     resolved_product_image: &ResolvedProductImage,
     vector_log_config: &VectorContainerLogConfig,
