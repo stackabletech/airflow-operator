@@ -8,6 +8,9 @@
 
 ### Changed
 
+- BREAKING: Vector runs as a native sidecar in KubernetesExecutor task Pods. `podOverrides` on
+  `kubernetesExecutors` that change the `vector` container must move to `initContainers`
+  ([#908]).
 - Bump `stackable-operator` to 0.124.0 ([#905]).
 - All containers the operator creates now set `allowPrivilegeEscalation: false` and drop all
   capabilities, so product Pods meet the `restricted` Pod Security Standard ([#905]).
@@ -46,6 +49,7 @@
 [#899]: https://github.com/stackabletech/airflow-operator/pull/899
 [#901]: https://github.com/stackabletech/airflow-operator/pull/901
 [#905]: https://github.com/stackabletech/airflow-operator/pull/905
+[#908]: https://github.com/stackabletech/airflow-operator/pull/908
 
 ## [26.7.1] - 2026-12-16
 
