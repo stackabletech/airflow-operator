@@ -21,7 +21,7 @@ use stackable_operator::{
     utils::COMMON_BASH_TRAP_FUNCTIONS,
     v2::{
         builder::pod::{
-            container::new_container_builder,
+            container::{EnvVarSet, new_container_builder},
             volume::{ListenerReference, listener_operator_volume_source_builder_build_pvc},
         },
         product_logging::framework::STACKABLE_LOG_DIR,
@@ -340,6 +340,7 @@ pub fn build_server_rolegroup_statefulset(
             resolved_product_image,
             vector_log_config,
             &resource_names,
+            EnvVarSet::new(),
         ));
     }
     let mut pod_template = pb.build_template();
